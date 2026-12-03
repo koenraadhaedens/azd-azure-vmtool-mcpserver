@@ -1,14 +1,10 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { randomUUID } from 'crypto';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import express from 'express';
-import cors from 'cors';
+import { createHttpApp } from './http.js';
 import { getVmState, listVms, listAllVms, startVm, stopVm, restartVm, listVmDisks, changeDiskSku, createVm, deleteVm } from './azure.js';
 
 const REQUIRED = ['AZURE_SUBSCRIPTION_ID'];
@@ -16,26 +12,6 @@ const missing = REQUIRED.filter((k) => !process.env[k]);
 if (missing.length > 0) {
   console.error(`Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
-}
-
-if (process.env.TRANSPORT !== 'stdio' && !process.env.MCP_API_KEY) {
-  console.error('Missing required environment variable: MCP_API_KEY');
-  process.exit(1);
-}
-
-// Validates the x-api-key header against MCP_API_KEY.
-// OPTIONS requests are passed through to allow CORS preflight.
-function requireApiKey(req, res, next) {
-  if (req.method === 'OPTIONS') {
-    next();
-    return;
-  }
-  const key = req.headers['x-api-key'];
-  if (!key || key !== process.env.MCP_API_KEY) {
-    res.status(401).json({ error: 'Invalid or missing API key' });
-    return;
-  }
-  next();
 }
 
 const TOOLS = [
@@ -264,85 +240,17 @@ if (process.env.TRANSPORT === 'stdio') {
   await createServer().connect(transport);
 } else {
   const PORT = parseInt(process.env.PORT ?? '80', 10);
-  const app = express();
-  app.use(cors());
-  app.use(express.json());
-
-  // Sessions for legacy SSE transport (Copilot Studio)
-  const sseSessions = new Map();
-  // Sessions for Streamable HTTP transport (newer MCP clients)
-  const streamSessions = new Map();
-
-  app.get('/health', (_req, res) => res.json({ status: 'ok' }));
-
-  // GET /sse — Legacy SSE transport required by Copilot Studio.
-  // Opens a persistent SSE stream; the client posts messages to POST /messages.
-  app.get('/sse', requireApiKey, async (req, res) => {
-    const transport = new SSEServerTransport('/messages', res);
-    sseSessions.set(transport.sessionId, transport);
-    transport.onclose = () => sseSessions.delete(transport.sessionId);
-    await createServer().connect(transport);
-  });
-
-  // POST /messages — Receives JSON-RPC messages for legacy SSE sessions.
-  app.post('/messages', requireApiKey, async (req, res) => {
-    const sessionId = req.query.sessionId;
-    const transport = sseSessions.get(sessionId);
-    if (!transport) {
-      res.status(404).json({ error: 'Session not found' });
-      return;
-    }
-    await transport.handlePostMessage(req, res, req.body);
-  });
-
-  // POST /sse — Streamable HTTP transport for newer MCP clients.
-  // Ensure the Accept header satisfies the Streamable HTTP transport requirement.
-  app.post('/sse', requireApiKey, async (req, res) => {
-    req.headers['accept'] = 'application/json, text/event-stream';
-    const sessionId = req.headers['mcp-session-id'];
-    let transport;
-
-    if (sessionId && streamSessions.has(sessionId)) {
-      transport = streamSessions.get(sessionId);
-    } else {
-      transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID(),
-        onsessioninitialized: (id) => streamSessions.set(id, transport),
-      });
-      transport.onclose = () => {
-        if (transport.sessionId) streamSessions.delete(transport.sessionId);
-      };
-      await createServer().connect(transport);
-    }
-
-    await transport.handleRequest(req, res, req.body);
-  });
-
-  // GET /mcp — SSE event stream for Streamable HTTP server-initiated messages.
-  app.get('/mcp', requireApiKey, async (req, res) => {
-    const sessionId = req.headers['mcp-session-id'];
-    const transport = streamSessions.get(sessionId);
-    if (!transport) {
-      res.status(404).json({ error: 'Session not found' });
-      return;
-    }
-    await transport.handleRequest(req, res);
-  });
-
-  // DELETE /sse — Streamable HTTP session termination.
-  app.delete('/sse', requireApiKey, async (req, res) => {
-    const sessionId = req.headers['mcp-session-id'];
-    if (sessionId && streamSessions.has(sessionId)) {
-      const transport = streamSessions.get(sessionId);
-      await transport.close();
-      streamSessions.delete(sessionId);
-    }
-    res.status(200).json({ message: 'Session terminated' });
-  });
-
+  let app;
+  try {
+    app = createHttpApp(createServer);
+  } catch (err) {
+    console.error(`Invalid HTTP authentication configuration: ${err.message}`);
+    process.exit(1);
+  }
   app.listen(PORT, () => {
     console.log(`MCP server listening on port ${PORT}`);
-    console.log(`  MCP endpoint : http://localhost:${PORT}/sse`);
+    console.log(`  MCP endpoint : http://localhost:${PORT}/mcp`);
+    console.log(`  Legacy SSE   : http://localhost:${PORT}/sse`);
     console.log(`  Health check : http://localhost:${PORT}/health`);
   });
 }

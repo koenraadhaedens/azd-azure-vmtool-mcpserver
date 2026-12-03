@@ -2,8 +2,10 @@
 
 This guide walks through deploying the MCP server using Azure Cloud Shell and then connecting it to a Microsoft Copilot Studio agent.
 
-> **Important demo-only security note**  
-> This guide uses an **HTTP** MCP server URL because the deployment is intended for a demo scenario. **HTTP is not recommended for production.** For production environments, use HTTPS/TLS, proper authentication, and secure secret management.
+For **Microsoft 365 Copilot custom connectors with OAuth**, use the
+[OAuth setup guide](oauth-setup.md) instead. This walkthrough uses API-key mode.
+
+> Use the **HTTPS** URL provided by the deployment. The Caddy sidecar terminates TLS.
 
 ---
 
@@ -42,9 +44,13 @@ cd ./azd-azure-vmtool-mcpserver/
 
 ## Step 3 – Start the Deployment
 
-Initiate the deployment using AZD:
+Initialize the AZD environment and configure API-key authentication before deploying.
+Replace the example key with a long, randomly generated secret; do not commit it:
 
 ```bash
+azd init
+azd env set MCP_AUTH_MODE api-key
+azd env set MCP_API_KEY "<your-random-api-key>"
 azd up
 ```
 
@@ -60,9 +66,10 @@ During execution, AZD prompts for several values:
 
 - Environment name (must be unique)
 - Azure subscription selection
-- `mcpApiKey` (secured parameter)
 - Resource group creation
 - Azure region (for example: North Europe)
+
+The API key is supplied through `MCP_API_KEY`, configured in Step 3.
 
 Example values visible in the screenshot:
 
@@ -136,7 +143,7 @@ In the **Add a Model Context Protocol server** screen, fill in the following det
 |---|---|
 | Server name | `AZUREVMMCP` |
 | Server description | `This MCP server has the skills to manage virtual machines in your Azure subscription.` |
-| Server URL | The `http://` URL from the `azd` deployment output (Step 6) |
+| Server URL | The `https://` URL from the `azd` deployment output (Step 6) |
 | Authentication | `API key` |
 | Type | `Header` |
 | Header name | `x-api-key` |
@@ -160,7 +167,7 @@ After the MCP server is saved, Copilot Studio asks you to set up a connection.
 
 ## Step 11 – Enter the API Key
 
-1. In the **Connect to AZUREVMMCP** screen, enter the `mcpApiKey` value you chose during deployment.
+1. In the **Connect to AZUREVMMCP** screen, enter the `MCP_API_KEY` value you configured before deployment.
 2. Select **Create**.
 
 ![Copilot Studio – Enter the API key to connect](../media/screenschot-agent5.jpg)
@@ -209,6 +216,9 @@ The agent will call the MCP server and return a table with all Virtual Machines 
 ```bash
 git clone https://github.com/koenraadhaedens/azd-azure-vmtool-mcpserver
 cd azd-azure-vmtool-mcpserver
+azd init
+azd env set MCP_AUTH_MODE api-key
+azd env set MCP_API_KEY "<your-random-api-key>"
 azd up
 ```
 
@@ -220,7 +230,7 @@ Follow the prompts, wait for provisioning, copy the MCP endpoint URL from the ou
 
 - [ ] The agent is created in Copilot Studio
 - [ ] The MCP server is added as a new tool
-- [ ] The `http://` MCP endpoint from `azd` output is entered as the server URL
+- [ ] The `https://` MCP endpoint from `azd` output is entered as the server URL
 - [ ] Authentication is set to **API key** with header name `x-api-key`
 - [ ] A new connection is created successfully
 - [ ] MCP tools are visible in the agent

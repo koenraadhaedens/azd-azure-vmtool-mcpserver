@@ -13,8 +13,13 @@ Write-Host ""
 Write-Host "=================================================" -ForegroundColor Cyan
 Write-Host " MCP Server ready!" -ForegroundColor Green
 Write-Host " Add this URL to your agent:" -ForegroundColor Green
-Write-Host " https://$fqdn/sse" -ForegroundColor Yellow
+Write-Host " https://$fqdn/mcp" -ForegroundColor Yellow
 Write-Host ""
-Write-Host " Set header:  x-api-key: <your mcpApiKey>" -ForegroundColor Green
+if ($env:MCP_AUTH_MODE -eq 'oauth') {
+    Write-Host " Authentication: OAuth 2.0 (Microsoft Entra ID)" -ForegroundColor Green
+    Write-Host " Connector setup: docs/oauth-setup.md" -ForegroundColor Green
+} else {
+    Write-Host " Set header:  x-api-key: <your MCP_API_KEY>" -ForegroundColor Green
+}
 Write-Host "=================================================" -ForegroundColor Cyan
 Write-Host ""

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "authMode": { "value": "${MCP_AUTH_MODE:-api-key}" },
+    "mcpApiKey": { "value": "${MCP_API_KEY:-}" },
+    "oauthTenantId": { "value": "${OAUTH_TENANT_ID:-}" },
+    "oauthClientId": { "value": "${OAUTH_CLIENT_ID:-}" },
+    "containerImage": { "value": "${MCP_CONTAINER_IMAGE:-acrdefcontainer.azurecr.io/azure-vm-mcp-server:oauth-20261203-1640}" }
+  }
+}

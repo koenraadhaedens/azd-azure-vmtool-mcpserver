@@ -1,5 +1,12 @@
 # Welcome!
 
+## Azure VM MCP server authentication
+
+For Microsoft 365 Copilot custom connectors, see the [OAuth setup guide](docs/oauth-setup.md).
+The MCP server supports Microsoft Entra ID OAuth 2.0 bearer tokens, API-key authentication,
+and local stdio. VM operations continue to use the server's managed identity.
+Existing API-key clients can keep using `/sse`; Streamable HTTP clients should use `/mcp`.
+
 If you are looking for the Trainer Demo Deploy site, please visit our main site: https://aka.ms/trainer-demo-deploy. You'll find all the latest deployments there.
 
 

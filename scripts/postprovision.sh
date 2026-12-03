@@ -14,8 +14,13 @@ echo ""
 echo "================================================="
 echo " MCP Server ready!"
 echo " Add this URL to your agent:"
-echo " https://${FQDN}/sse"
+echo " https://${FQDN}/mcp"
 echo ""
-echo " Set header:  x-api-key: <your mcpApiKey>"
+if [ "${MCP_AUTH_MODE:-api-key}" = "oauth" ]; then
+  echo " Authentication: OAuth 2.0 (Microsoft Entra ID)"
+  echo " Connector setup: docs/oauth-setup.md"
+else
+  echo " Set header:  x-api-key: <your MCP_API_KEY>"
+fi
 echo "================================================="
 echo ""

@@ -16,8 +16,21 @@ param caddyImage string = 'acrdefcontainer.azurecr.io/caddy:2.11.4-alpine'
 param azureSubscriptionId string = subscription().subscriptionId
 
 @secure()
-@description('API key clients must send in the x-api-key header to call the MCP server.')
-param mcpApiKey string
+@description('Required in api-key mode. Ignored in oauth mode.')
+param mcpApiKey string = ''
+
+@allowed([
+  'api-key'
+  'oauth'
+])
+@description('HTTP authentication mode. OAuth uses single-tenant Microsoft Entra ID delegated access tokens.')
+param authMode string = 'api-key'
+
+@description('Microsoft Entra tenant ID used to issue OAuth tokens.')
+param oauthTenantId string = tenant().tenantId
+
+@description('Application (client) ID of the MCP API registration, not the connector OAuth client registration.')
+param oauthClientId string = ''
 
 // ─── Azure Container Instance ─────────────────────────────────────────────────
 // System-assigned managed identity is created automatically by ACI.
@@ -62,6 +75,10 @@ resource aci 'Microsoft.ContainerInstance/containerGroups@2023-05-01' = {
             { name: 'AZURE_SUBSCRIPTION_ID', value: azureSubscriptionId }
             { name: 'AZURE_RESOURCE_GROUP',  value: resourceGroup().name }
             { name: 'MCP_API_KEY',           secureValue: mcpApiKey }
+            { name: 'MCP_AUTH_MODE',         value: authMode }
+            { name: 'OAUTH_TENANT_ID',        value: oauthTenantId }
+            { name: 'OAUTH_CLIENT_ID',        value: oauthClientId }
+            { name: 'MCP_PUBLIC_URL',         value: 'https://${fqdn}' }
             { name: 'PORT',                  value: '8080' }
           ]
         }
@@ -123,10 +140,14 @@ module rbac 'modules/rbac.bicep' = {
 output fqdn string = aci.properties.ipAddress.fqdn
 
 @description('MCP server endpoint to use when adding this server to an agent.')
-output MCP_SERVER_URL string = 'https://${aci.properties.ipAddress.fqdn}/sse'
+output MCP_SERVER_URL string = 'https://${aci.properties.ipAddress.fqdn}/mcp'
 
 @description('Instructions for adding the MCP server to an agent.')
-output MCP_AGENT_INSTRUCTIONS string = 'Add the MCP server to your agent using the URL: https://${aci.properties.ipAddress.fqdn}/sse — set the x-api-key header to the value of mcpApiKey.'
+output MCP_AGENT_INSTRUCTIONS string = authMode == 'oauth'
+  ? 'Connect to https://${aci.properties.ipAddress.fqdn}/mcp using OAuth 2.0. See docs/oauth-setup.md for the Entra and Teams Developer Portal registrations.'
+  : 'Connect to https://${aci.properties.ipAddress.fqdn}/mcp and set the x-api-key header to the value of mcpApiKey.'
+
+output MCP_AUTH_MODE string = authMode
 
 @description('MCP server SSE endpoint for Copilot Studio.')
 output mcpSseUrl string = 'https://${aci.properties.ipAddress.fqdn}/sse'
